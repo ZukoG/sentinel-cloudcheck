@@ -1,6 +1,6 @@
 # Software Requirements Specification: sentinel-cloudcheck
 
-Version 1.0.1
+Version 1.1.0
 
 ## 1. Purpose
 
@@ -14,6 +14,7 @@ infrastructure as code (Terraform), all within the AWS free tier.
 
 ### In scope
 - One HTTP endpoint that accepts a URL and returns a security header grade.
+- One web page, served by the same API, for running scans from a browser.
 - A single GET request to the target URL per scan.
 - Storing each scan result in DynamoDB.
 - Creating and destroying the full AWS stack with Terraform.
@@ -23,16 +24,15 @@ infrastructure as code (Terraform), all within the AWS free tier.
   scanning, no crawling beyond the one requested page. Passive only, the
   same rule as sentinel-secscan.
 - User accounts and authentication on the API (see section 6).
-- A web frontend.
 - Endpoints for listing or deleting past scans.
 - Scheduled or recurring scans.
 
 ## 3. Architecture
 
 ```
-client --HTTPS--> API Gateway (HTTP API) --> Lambda (Python) --GET--> target site
-                                               |
-                                               +--PutItem--> DynamoDB table
+client or browser --HTTPS--> API Gateway (HTTP API) --> Lambda (Python) --GET--> target site
+                                                          |
+                                                          +--PutItem--> DynamoDB table
 ```
 
 Lambda runs outside any VPC, so it has no route into a private network.
@@ -106,6 +106,19 @@ case-insensitively.
 - FR-6.1: A successful scan returns 200 with `scan_id`, `url`,
   `status_code` (the target's HTTP status), `score`, `grade`, `checks`,
   and `scanned_at` as JSON. `status_code` is also stored (FR-5.1).
+
+### FR-7: Web page
+- FR-7.1: `GET /` returns a page with a field for the target URL. The page
+  uses `POST /scan` on the same origin and adds no other API behaviour.
+- FR-7.2: The page shows the grade, the score, the target's HTTP status,
+  and all six checks. Each failed check includes an example value that
+  passes. If the target answered with a redirect, the page says that the
+  grade is for the redirect.
+- FR-7.3: The page and its style and script are a single response that
+  loads nothing from other sites. It is sent with a Content-Security-Policy
+  that allows the inline style and script only by hash, and it passes all
+  six checks in FR-4.
+- FR-7.4: Opening the page fetches no target and stores nothing.
 
 ## 5. Non-Functional Requirements
 
