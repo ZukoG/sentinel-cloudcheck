@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 import boto3
 
 from grader import grade_headers
+from page import PAGE_RESPONSE
 
 
 USER_AGENT = "sentinel-cloudcheck/1.0"
@@ -292,11 +293,16 @@ def _response(status: int, body: dict) -> dict:
 
 
 def lambda_handler(event, context):
-    """Handle a POST /scan request from API Gateway and return the HTTP response.
+    """Handle a request from API Gateway and return the HTTP response.
 
-    Returns 200 with the graded scan, 400 for a bad request or a non-public
+    GET / returns the web page. Anything else is treated as POST /scan, which
+    returns 200 with the graded scan, 400 for a bad request or a non-public
     destination, and 502 if the target cannot be reached.
     """
+
+    # The page is a fixed response: nothing is read, fetched, or stored.
+    if event.get("routeKey") == "GET /":
+        return PAGE_RESPONSE
 
     # 1. Read the request body.
     body = event.get("body") or ""
