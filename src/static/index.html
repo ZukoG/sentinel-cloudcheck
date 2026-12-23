@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sentinel-cloudcheck</title>
+  <link rel="icon" href="data:,">
+  <!-- page.py puts style.css and app.js in place of the two markers, so the
+       whole page is one request against the throttled API. -->
+  <style>{{STYLE}}</style>
+</head>
+<body>
+  <header class="topbar">
+    <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 11a3.8 3.8 0 0 1-.5 7.5Z" />
+      <path d="m9.3 13.4 2 2 3.6-3.8" />
+    </svg>
+    <div>
+      <h1>sentinel-cloudcheck</h1>
+      <p class="muted">Grade a website's security headers</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <form id="scan-form" novalidate>
+        <label for="url">Website address</label>
+        <div class="scan-row">
+          <input id="url" name="url" type="text" inputmode="url" maxlength="2048"
+                 autocomplete="url" autocapitalize="none" spellcheck="false"
+                 placeholder="github.com" aria-describedby="url-help">
+          <button id="scan-button" type="submit">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="button-text">Scan</span>
+          </button>
+        </div>
+        <p id="url-help" class="muted small">
+          Sends one ordinary request to the site and reads its response headers.
+        </p>
+      </form>
+    </section>
+
+    <div id="message" class="message" role="alert" hidden></div>
+
+    <section id="results" class="card" aria-labelledby="results-heading" tabindex="-1" hidden>
+      <div class="summary">
+        <div id="grade" class="grade"></div>
+        <div class="summary-text">
+          <h2 id="results-heading"></h2>
+          <p id="scanned-url" class="scanned-url"></p>
+          <p id="scan-meta" class="muted small"></p>
+        </div>
+      </div>
+
+      <p id="redirect-note" class="note" hidden></p>
+
+      <ul id="checks" class="checks"></ul>
+    </section>
+
+    <noscript><p class="message">This page needs JavaScript to run a scan.</p></noscript>
+  </main>
+
+  <footer class="muted small">
+    Passive only: no payloads, no crawling, and redirects are not followed.
+    Successful scans, including the address you enter, are stored in this deployment's database.
+  </footer>
+
+  <script>{{SCRIPT}}</script>
+</body>
+</html>

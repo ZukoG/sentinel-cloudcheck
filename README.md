@@ -5,7 +5,8 @@
 A small serverless API on AWS that grades a website's HTTP security
 headers. Send it a URL, and an AWS Lambda function fetches that page
 once, scores six security headers, stores the result in DynamoDB, and
-returns the grade as JSON. The whole stack is defined in Terraform:
+returns the grade as JSON. Use it from the built-in web page or call the
+API directly. The whole stack is defined in Terraform:
 one command creates it, one command removes it.
 
 Built for a Cloud Computing elective, as a companion to
@@ -56,7 +57,7 @@ crawling, no attacks.
 
 ```mermaid
 flowchart LR
-    client([Client]) -- "POST /scan<br/>HTTPS" --> api["API Gateway<br/>HTTP API<br/>(throttled)"]
+    client([Browser or client]) -- "GET / (web page)<br/>POST /scan<br/>HTTPS" --> api["API Gateway<br/>HTTP API<br/>(throttled)"]
     api --> lambda["Lambda<br/>Python 3.13"]
     lambda -- "1 GET, pinned to a<br/>checked public IP" --> target([Target website])
     lambda -- "PutItem only" --> db[("DynamoDB<br/>scans table")]
@@ -65,13 +66,13 @@ flowchart LR
 
 | Resource | Purpose |
 |---|---|
-| API Gateway (HTTP API) | Public HTTPS endpoint, one route (`POST /scan`), throttled to 2 req/s, burst 5 |
-| Lambda | Validates the URL, fetches the target, grades the headers, stores the result |
+| API Gateway (HTTP API) | Public HTTPS endpoint, two routes (`GET /` and `POST /scan`), throttled to 2 req/s, burst 5 |
+| Lambda | Serves the web page, validates the URL, fetches the target, grades the headers, stores the result |
 | DynamoDB | One item per scan, provisioned at 1 read and 1 write unit (always free) |
 | IAM role | Can write only its own logs and `PutItem` into only its own table |
 | CloudWatch Logs | Lambda logs, deleted after 7 days and on `terraform destroy` |
 
-All 10 resources live in [`infra/main.tf`](infra/main.tf).
+All 11 resources live in [`infra/main.tf`](infra/main.tf).
 
 ## What it checks
 
@@ -291,7 +292,7 @@ Terraform has been successfully initialized!
 terraform apply
 ```
 
-Terraform shows a long list of the 10 things it is about to create,
+Terraform shows a long list of the 11 things it is about to create,
 then asks:
 
 ```
@@ -302,25 +303,30 @@ Do you want to perform these actions?
 Type `yes` and press Enter. Under a minute later you should see:
 
 ```
-Apply complete! Resources: 10 added, 0 changed, 0 destroyed.
+Apply complete! Resources: 11 added, 0 changed, 0 destroyed.
 
 Outputs:
 
 function_name = "sentinel-cloudcheck-scanner"
+page_url = "https://<api-id>.execute-api.eu-west-1.amazonaws.com/"
 scan_url = "https://<api-id>.execute-api.eu-west-1.amazonaws.com/scan"
 table_name = "sentinel-cloudcheck-scans"
 ```
 
-That `scan_url` is your live API on the internet. The project is now
-running.
+`page_url` is the web page and `scan_url` is the API behind it. Both are
+live on the internet, so the project is now running.
 
 > Want a different AWS region than Ireland (`eu-west-1`)? Use
 > `terraform apply -var="aws_region=<region>"` instead.
 
 ### Step 5: Scan a website
 
-Stay in the same terminal (still inside `infra`), and copy the block for
-your system. To scan a different site, change `https://github.com` to
+**In a browser:** open the `page_url` from step 4, type a website address,
+and click **Scan**. You get the grade, plus what each header does and an
+example value for any that failed.
+
+**From the terminal:** stay in the same one (still inside `infra`), and
+copy the block for your system. To scan a different site, change `https://github.com` to
 any website address.
 
 **Windows (PowerShell):**
@@ -411,12 +417,12 @@ terraform destroy
 Type `yes` when asked. You should see:
 
 ```
-Destroy complete! Resources: 10 destroyed.
+Destroy complete! Resources: 11 destroyed.
 ```
 
 Everything the project created on AWS is now gone, logs and stored scans
 included, so nothing keeps running. To bring it back any time, just
-repeat steps 4 to 6 (you get a new `scan_url` each time).
+repeat steps 4 to 6 (you get new addresses each time).
 
 To double-check nothing is left, this should print nothing at all:
 
@@ -428,7 +434,7 @@ More ways to verify are in [Security and Cost](docs/SECURITY_AND_COST.md#6-teard
 
 ## Running the tests
 
-The 49 unit tests need no AWS account and no internet: DNS, fetching,
+The 68 unit tests need no AWS account and no internet: DNS, fetching,
 and DynamoDB are all faked, plus one local HTTP server.
 
 ```bash
@@ -438,11 +444,20 @@ pip install -r requirements-dev.txt
 python -m pytest -v
 ```
 
+To try the web page and scanner on your own computer without deploying
+anything, run this and open http://localhost:8000:
+
+```bash
+python scripts/preview.py
+```
+
+Scans are real, but results are not stored.
+
 CI runs on every pull request, as four parallel jobs:
 
 | Job | What it checks |
 |---|---|
-| Python tests | The same 49 tests, on Python 3.13 (the Lambda runtime) |
+| Python tests | The same 68 tests, on Python 3.13 (the Lambda runtime) |
 | bandit (SAST) | `src/` for insecure Python patterns |
 | pip-audit (dependency scan) | Known vulnerabilities in `requirements-dev.txt` |
 | Terraform checks | `terraform fmt -check` and `terraform validate` |
@@ -484,13 +499,18 @@ Every resource sits inside the AWS free tier at demo scale, and
 src/
   grader.py        pure grading logic, no network or AWS
   handler.py       Lambda entry point: validate, resolve, fetch, grade, store
+  page.py          builds the web page response and its security headers
+  static/          the page: index.html, style.css, app.js
+scripts/
+  preview.py       runs the page and scanner locally, without AWS
 tests/
   test_grader.py
   test_handler.py
+  test_page.py
 infra/
   main.tf          all AWS resources
   variables.tf     region, name prefix, log retention, throttling
-  outputs.tf       scan_url, table_name, function_name
+  outputs.tf       page_url, scan_url, table_name, function_name
 docs/
   SRS.md                 requirements
   SECURITY_AND_COST.md   IAM, SSRF defences, throttling, cost, teardown
@@ -505,6 +525,7 @@ docs/
 | `pip install` fails on Windows with a long path error | Clone into a shorter folder (for example `C:\Users\<you>\Desktop`). botocore's data files have very long names |
 | `terraform apply` says `No valid credential sources found` | The AWS CLI is not connected yet. Redo [Step 7](#step-7-connect-the-aws-cli-to-your-account) of Before you start |
 | `terraform output` says no outputs found | You are not in the `infra` folder, or nothing is deployed. `cd` into `infra` and run `terraform apply` |
+| The local preview says "Unable to reach target" for a site that works in your browser | Python on Windows may be missing that site's root certificate, so it refuses the connection. Try another site, or use the deployed version |
 | The AWS console shows nothing | Switch the region selector to the deployed region (Europe (Ireland) by default) |
 | `429 Too Many Requests` or `503` | You hit the API throttle or the account's Lambda concurrency limit. Wait a second and retry |
 
@@ -515,6 +536,7 @@ docs/
 - [ADR 0001: Serverless Lambda over EC2](docs/adr/0001-serverless-lambda-over-ec2.md)
 - [ADR 0002: DynamoDB for scan results](docs/adr/0002-dynamodb-for-scan-results.md)
 - [ADR 0003: Pin the fetch to the checked IP](docs/adr/0003-ip-pinned-fetching.md)
+- [ADR 0004: Serve the page from the API's Lambda](docs/adr/0004-page-served-by-the-api-lambda.md)
 
 ## License
 

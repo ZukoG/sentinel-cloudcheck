@@ -141,7 +141,7 @@ resource "aws_lambda_function" "scanner" {
 # API Gateway: public HTTPS front door (SRS FR-1)
 # ---------------------------------------------------------------------------
 
-# HTTP API rather than REST API: cheaper, simpler, and enough for one route.
+# HTTP API rather than REST API: cheaper, simpler, and enough for two routes.
 resource "aws_apigatewayv2_api" "this" {
   name          = "${var.project_name}-api"
   protocol_type = "HTTP"
@@ -157,6 +157,14 @@ resource "aws_apigatewayv2_integration" "lambda" {
 resource "aws_apigatewayv2_route" "scan" {
   api_id    = aws_apigatewayv2_api.this.id
   route_key = "POST /scan"
+  target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+}
+
+# The web page. Same Lambda and same origin as the API, so it needs no CORS
+# configuration and no separate hosting (docs/adr/0004).
+resource "aws_apigatewayv2_route" "page" {
+  api_id    = aws_apigatewayv2_api.this.id
+  route_key = "GET /"
   target    = "integrations/${aws_apigatewayv2_integration.lambda.id}"
 }
 
