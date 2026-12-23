@@ -52,11 +52,20 @@ returns only "URL must point to a public address", without the address
 it resolved to, and an unreachable one returns only "Unable to reach
 target".
 
+### The web page (FR-7)
+
+`GET /` returns a fixed page and reads nothing from the request. Its
+Content-Security-Policy starts from `default-src 'none'` and allows the
+page's own style and script by SHA-256 hash, so injected code would not
+run. Results are inserted as text, never as HTML, because they include
+the address someone typed. The page is served from the API's own origin,
+so no CORS access is opened up.
+
 ## 3. Abuse limits (NFR-7)
 
 The API has no login (accepted risk, SRS section 6). To stop anyone who
 finds the URL from running up invocations, the API Gateway stage is
-throttled to 2 requests per second with a burst of 5
+throttled to 2 requests per second with a burst of 5, page loads included
 (`throttle_rate_limit` / `throttle_burst_limit` in
 [`infra/variables.tf`](../infra/variables.tf)). Requests above that get
 `429 Too Many Requests` from API Gateway and never reach Lambda.
@@ -85,7 +94,7 @@ Every resource fits in the AWS free tier at demo scale:
 
 | Service | Used for | Always-free allowance | This project's usage |
 |---|---|---|---|
-| Lambda | The scanner | 1M requests and 400,000 GB-seconds per month | A few requests, 128 MB, about a second each |
+| Lambda | The scanner and the web page | 1M requests and 400,000 GB-seconds per month | A few requests, 128 MB, about a second each |
 | DynamoDB | Scan results | 25 GB storage, 25 provisioned read and 25 write units | 1 read and 1 write unit, a few KB |
 | CloudWatch Logs | Lambda logs | 5 GB ingestion per month | A few KB, deleted after 7 days |
 | API Gateway (HTTP API) | Public endpoint | Free tier for new accounts | A handful of requests |
@@ -108,7 +117,7 @@ cd infra
 terraform destroy
 ```
 
-It should end with `Destroy complete! Resources: 10 destroyed.` Two
+It should end with `Destroy complete! Resources: 11 destroyed.` Two
 quick ways to confirm nothing is left. Terraform's own record should be
 empty (prints nothing):
 
